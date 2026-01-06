@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Аналог Scratch</title>
+    <style>
+        /* Весь CSS из вашего первоначального кода */
+        #container { display: flex; height: 100vh; }
+        #toolbox { width: 25%; height: 100vh; background-color: #eee; padding: 10px; overflow-y: auto; }
+        #sequence { height: 50%; border: 1px solid gray; margin-bottom: 10px; padding: 5px; overflow-y: auto; }
+        #stage { width: 75%; background-color: #fff; display: flex; justify-content: center; align-items: center; position: relative; }
+
+        /* Объект (картинка) */
+        #cube {
+            width: 80px;
+            height: 80px;
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            transition: 0.3s;
+            background-size: cover;
+            background-position: center;
+            border-radius: 10px;
+        }
+
+        .block {
+            display: block;
+            margin: 5px;
+            padding: 5px 10px;
+            background-color: lightblue;
+            border: 1px solid blue;
+            cursor: grab;
+        }
+
+        #startBtn { background-color: green; color: white; padding: 10px; margin-top: 10px; border: none; cursor: pointer; }
+        #clearBtn, #saveBtn { padding: 10px; margin-top: 10px; }
+        /* ... (сохранен без изменений) ... */
+    </style>
+</head>
+<body>
+
+<div id="container">
+    <div id="toolbox">
+        <p><b>Загрузить картинку:</b></p>
+        <input type="file" id="imgLoader">
+
+        <div id="sequence"></div>
+
+        <button id="startBtn">Старт</button>
+        <button id="clearBtn">Очистить</button>
+        <button id="saveBtn">Сохранить</button>
+
+        <div class="block" data-action="moveLeft">Лево</div>
+        <div class="block" data-action="moveRight">Право</div>
+        <div class="block" data-action="moveUp">Вверх</div>
+        <div class="block" data-action="moveDown">Вниз</div>
+        <div class="block" data-action="increaseSize">Увеличить</div>
+        <div class="block" data-action="decreaseSize">Уменьшить</div>
+        <div class="block" data-action="rotateClockwise">Повернуть вправо</div>
+        <div class="block" data-action="rotateCounterClockwise">Повернуть влево</div>
+    </div>
+
+    <div id="stage">
+        <div id="cube"></div>
+    </div>
+</div>
+
+<script>
+    // Добавляем ID текущего пользователя (в реальном приложении получаем после входа)
+    const userId = localStorage.getItem('user_id') || 1;
+
+    const cube = document.getElementById('cube');
+    const sequence = document.getElementById('sequence');
+
+    // Начальные параметры
+    let x = 50, y = 50;
+    let size = 80;
+    let rotation = 0;
+
+    const initialX = 50;
+    const initialY = 50;
+    const initialSize = 80;
+    const initialRotation = 0;
+
+    // Загрузка изображения
+    document.getElementById('imgLoader').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+
+        reader.onload = function(event) {
+            cube.style.backgroundImage = `url('${event.target.result}')`;
+        }
+
+        reader.readAsDataURL(file);
+    });
+
+    // Добавление блоков
+    document.getElementById('toolbox').addEventListener('click', function(e) {
+        if (e.target.classList.contains('block')) {
+            const block = e.target.cloneNode(true);
+            block.setAttribute('draggable', false);
+            sequence.appendChild(block);
+            
+            // Логируем действие
+            logUserAction(`Добавлен блок: ${e.target.textContent}`);
+        }
+    });
+
+    // Логирование действий на сервер
+    function logUserAction(action) {
+        fetch('/log_action', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                user_id: userId,
+                action: action
+            })
+        });
+    }
+
+    // Логика команд
+    function executeAction(action) {
+        switch (action) {
+            case "moveLeft":  x -= 5; break;
+            case "moveRight": x += 5; break;
+            case "moveUp":    y -= 10; break;
+            case "moveDown":  y += 10; break;
+            case "increaseSize": size += 10; break;
+            case "decreaseSize": size = Math.max(20, size - 10); break;
+            case "rotateClockwise": rotation += 20; break;
+            case "rotateCounterClockwise": rotation -= 20; break;
+        }
+
+        cube.style.left = x + "%";
+        cube.style.top = y + "%";
+        cube.style.width = size + "px";
+        cube.style.height = size + "px";
+        cube.style.transform = `translate(-50%, -50%) rotate(${rotation}deg)`;
+    }
+
+    // Запуск сверху вниз
+    document.getElementById('startBtn').addEventListener('click', function() {
+        logUserAction("Запуск последовательности");
+        
+        const blocks = Array.from(sequence.children);
+        let i = 0;
+
+        function play() {
+            if (i < blocks.length) {
+                const action = blocks[i].dataset.action;
+                executeAction(action);
+                logUserAction(`Выполнение: ${blocks[i].textContent}`);
+                i++;
+                setTimeout(play, 700);
+            } else {
+                resetCube();
+            }
+        }
+
+        play();
+    });
+
+    // Сброс
+    function resetCube() {
+        x = initialX;
+        y = initialY;
+        size = initialSize;
+        rotation = initialRotation;
+
+        cube.style.left = x + "%";
+        cube.style.top = y + "%";
+        cube.style.width = size + "px";
+        cube.style.height = size + "px";
+        cube.style.transform = `translate(-50%, -50%) rotate(0deg)`;
+    }
+
+    // Очистка
+    document.getElementById('clearBtn').addEventListener('click', () => {
+        sequence.innerHTML = "";
+        logUserAction("Очистка последовательности");
+    });
+
+    // Сохранение
+    document.getElementById('saveBtn').addEventListener('click', () => {
+        localStorage.setItem("savedSequence", sequence.innerHTML);
+        logUserAction("Сохранение последовательности");
+    });
+
+    sequence.innerHTML = localStorage.getItem("savedSequence") || "";
+</script>
+</body>
+</html>
